@@ -179,7 +179,7 @@ class RetrievalConfig(StrictModel):
     #: Most chunks of one note allowed through fusion. Found while measuring
     #: graph expansion: three near-duplicate chunks of one note held 3 of 8
     #: slots. 0 would be meaningless, so the floor is 1.
-    max_chunks_per_doc: int = Field(default=2, ge=1, le=50)
+    max_chunks_per_doc: int = Field(default=3, ge=1, le=50)
     #: A real off switch. `graph_max_siblings=0` looks like one and is not:
     #: the topic-note pull in `expand_graph` happens before, and independently
     #: of, the sibling query, so zeroing siblings still injects every topic

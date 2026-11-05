@@ -438,6 +438,17 @@ rebuild that finds the vault has shrunk still notices.
 
 Heading-aware, not fixed-window. Split on `##`/`###` boundaries, target ~1000
 tokens, merge runts into the previous chunk, hard-split anything over 2000.
+In practice the target only governs hard-split packing: the median chunk is
+~720 characters, because each heading starts a chunk and only sections under 80
+tokens merge.
+
+A merged runt's heading is written back into the text as `## Heading` /
+`### Heading`. It used to be dropped entirely — measured on the real vault, 2,451
+sections in 1,894 notes (39%) — because a heading otherwise lives only in
+`heading_path`, and a merged chunk keeps only its first section's path. The
+change alters chunk text without altering any note's content hash, so it reaches
+the index only through `index --rebuild`. Audited and left alone: headings
+inside code fences (46, in 5 notes) and fences cut across chunks (24 of 11,604).
 
 Every chunk is stored with a **prelude** that is embedded along with the body:
 the note title, its path, and its topic memberships. A chunk from the middle of a
@@ -588,7 +599,7 @@ over that. Worth fixing on its own terms — see "Open questions".
 RRF scores carry no relevance information (rank 1 scores 1/61 whether the match
 is perfect or nonsense), so after fusion nothing has asked whether a chunk is
 *about* the question. `vault_ask/rerank.py` sends the top `rerank_top_k`
-candidates (title, heading, first 500 characters each) to `models.rerank` in one
+candidates (title, heading, first 1,000 characters each) to `models.rerank` in one
 call and gets back a 0-3 grade per candidate; grade 0 is dropped, the rest are
 ordered by grade then fused order, and the first `final_top_k` are kept. It is
 what lets `final_top_k` be 16 without the tail filling with filler: on "what
@@ -926,7 +937,7 @@ deliberately deferred rather than dropped.
 - Conversation memory: multi-turn needs query rewriting against history. Punt to
   after the REST/OpenAI-shim adapters exist; the shim gets the full transcript
   from the client either way.
-- **Per-doc cap landed (`max_chunks_per_doc: 2`); measured against graph
+- **Per-doc cap landed (measured at 2; shipped at 3); measured against graph
   expansion** with `scripts/measure_graph_expansion.py` (same 20 questions,
   rerank off to isolate it, 2026-11-05, local index):
 
@@ -943,7 +954,10 @@ deliberately deferred rather than dropped.
   answer rather than 25%, so the quota is proportionally tighter and was left
   alone. Not measured with rerank on: it grades expanded chunks against the
   question too, so it should discard the irrelevant ones, but that is a
-  prediction. The cap does not catch the same note living at two paths
+  prediction. The cap was then raised to 3 because chunks are small (median
+  ~720 characters, since every `##`/`###` starts one and only sections under 80
+  tokens merge): one note had 7 chunks mentioning deepfakes and a cap of 2
+  kept 2. Not re-measured at 3. The cap does not catch the same note living at two paths
   (`10 raw/Local LLM/…` and `10 raw/Visual/…`); those count as two docs.
 - **Broad "what do we have on X?" questions** are still answered by
   summarising ~16 chunks. A mode that lists every matching note by title is the

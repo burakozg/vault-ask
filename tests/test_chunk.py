@@ -74,6 +74,21 @@ class TestRuntMerging:
         assert chunks[0].heading_path == "Long enough"
         assert "a link" in chunks[0].text
 
+    def test_merged_runt_keeps_its_heading_in_the_text(self) -> None:
+        md = "## Long enough\n\n" + ("word " * 200) + "\n\n## Merge queue\n\nre-runs every check"
+        chunks = chunk_markdown(md, CFG)
+        assert len(chunks) == 1
+        assert chunks[0].heading_path == "Long enough"
+        assert "## Merge queue\n\nre-runs every check" in chunks[0].text
+
+    def test_merged_h3_runt_keeps_h3_level(self) -> None:
+        md = (
+            "## Parent\n\n" + ("word " * 200) + "\n\n### Child note\n\nshort"
+        )
+        chunks = chunk_markdown(md, CFG)
+        assert len(chunks) == 1
+        assert "### Child note\n\nshort" in chunks[0].text
+
     def test_leading_runt_with_nothing_before_it_stands_alone(self) -> None:
         md = "## Tiny\n\njust a few words"
         chunks = chunk_markdown(md, CFG)

@@ -25,8 +25,11 @@ from .retrieval import SearchHit
 
 log = logging.getLogger("vault_ask.rerank")
 
-#: Enough to tell what a chunk is about; the full body only costs tokens.
-_SNIPPET_CHARS = 500
+#: Enough to tell what a chunk is about; the full body only costs tokens. Was
+#: 500, which hid the first mention of a query term in longer chunks: on the
+#: deepfake question 1 of the 4 chunks whose first mention sat past char 500 was
+#: graded 0 and dropped. Median chunk is ~720 chars, p90 ~2,600.
+_SNIPPET_CHARS = 1000
 _TIMEOUT_S = 30
 
 _SYSTEM = (

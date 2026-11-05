@@ -65,7 +65,7 @@ retrieval:
   # At most this many chunks of one note survive fusion, so a broad question
   # ("what do we have on deepfakes?") spreads over notes, not over one note's
   # near-duplicate chunks.
-  max_chunks_per_doc: 2
+  max_chunks_per_doc: 3
   # A real off switch — graph_max_siblings: 0 does NOT disable expansion
   # (topic notes are still injected). See config.py::RetrievalConfig.
   graph_enabled: true
