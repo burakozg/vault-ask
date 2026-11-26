@@ -1,5 +1,12 @@
 # vault-ask
 
+> **Where this runs now (2026-11):** a Debian Docker server, no longer the QNAP
+> NAS. Where this document says "NAS" or `qnet`, read *deploy server* and its LAN
+> macvlan; directories, addresses and network names did not change. SSH is on the
+> standard port, docker is `/usr/bin/docker`, and there is no Container Station.
+> QNAP-specific steps and measurements below are history. See
+> `homelab/server/README.md`.
+
 Answers questions against the Obsidian vault, using the vault as the authoritative
 source and the web only as a labelled fallback. Semantic retrieval and the link
 graph together — a question about Anthropic should reach the topic note, the nine
