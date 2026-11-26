@@ -116,6 +116,10 @@ services:
 
     environment:
       TZ: Europe/Stockholm
+      # Listen on every interface. Unset, Next.js binds to whatever the container
+      # hostname resolves to, which on newer Docker is the `internal` address —
+      # leaving the UI healthy but unreachable on its qnet address.
+      HOSTNAME: "0.0.0.0"
       # Service name over `internal`, not a qnet address — the one network on
       # this NAS where container-to-container DNS works (see the file header).
       # NextChat appends /v1 itself, so this is the bare origin.
