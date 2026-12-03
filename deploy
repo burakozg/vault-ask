@@ -22,7 +22,7 @@ RENDERED="deploy-out/docker-compose.nas.yml"
 
 # No LAN address of its own any more — vault-ask moved to homelab-internal as
 # part of the central-login migration (see homelab-auth/README.md). Reached
-# only through Traefik's vault-ask.servers.zou route (/chat, /query etc. stay
+# only through Traefik's vault-ask.homelab.example.com route (/chat, /query etc. stay
 # open with no login; only /admin* is gated — see that repo for the two
 # routers this needs). The checks below probe via `docker exec traefik-1`
 # rather than curling a URL from here.
@@ -246,7 +246,7 @@ do_apply() {
   echo
   echo "done."
   echo "  UI:      http://${WEBUI_LAN_IP}:8080"
-  echo "  API/UI:  http://vault-ask.servers.zou (login required only on /admin*)"
+  echo "  API/UI:  https://vault-ask.${HOMELAB_DOMAIN:-example.lan} (login required only on /admin*)"
   echo "Logs:  ./deploy logs   |   ./deploy ui-logs"
   echo
   echo "Note: the NAS host itself cannot reach ${WEBUI_LAN_IP} (macvlan); check"

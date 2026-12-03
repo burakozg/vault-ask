@@ -38,7 +38,7 @@ class TestReadConfig:
         assert resp.status_code == 200
         body = resp.json()
         assert body["models"]["generation"]["override"] is None
-        assert body["models"]["generation"]["active"] == "openrouter/google/gemini-2.5-flash"
+        assert body["models"]["generation"]["active"] == "openrouter/google/gemini-3.6-flash"
         assert body["retrieval"]["final_top_k"] == {"active": 8, "override": None}
         assert body["pending_restart"] is False
         assert body["editable_keys"]["models"] == ["generation"]
@@ -56,7 +56,7 @@ class TestWriteConfig:
         again = client.get("/admin/config").json()
         assert again["models"]["generation"]["override"] == "openrouter/x/y"
         # Active is unchanged: overrides apply on restart, not live.
-        assert again["models"]["generation"]["active"] == "openrouter/google/gemini-2.5-flash"
+        assert again["models"]["generation"]["active"] == "openrouter/google/gemini-3.6-flash"
         assert again["pending_restart"] is True
 
     def test_valid_retrieval_override(self, client: TestClient) -> None:

@@ -48,7 +48,7 @@ vault:
 # here: set VAULTASK_MODELS__EMBEDDING_BASE_URL to the LAN address of the
 # machine running Ollama.
 models:
-  generation: openrouter/google/gemini-2.5-flash
+  generation: openrouter/google/gemini-3.6-flash
   rerank: openrouter/google/gemini-2.5-flash-lite
   embedding: ollama/bge-m3
   embedding_base_url: null

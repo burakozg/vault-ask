@@ -106,7 +106,7 @@ rather than by reasoning about them:
 
 | | `/chat` (built in) | NextChat | ~~Open WebUI~~ |
 |---|---|---|---|
-| where | `http://vault-ask.servers.zou/chat` | `http://WEBUI_LAN_IP:3000` | removed |
+| where | `http://vault-ask.homelab.example.com/chat` | `http://WEBUI_LAN_IP:3000` | removed |
 | image | none — one 11 KB page | 196 MB (63 MB compressed) | 5.09 GB (1738 MB compressed) |
 | restart → reachable | n/a, part of vault-ask | **31 s** | **16.2 min** |
 | memory | — | 43 MiB | 842 MiB |
@@ -663,7 +663,7 @@ Everything through `litellm`. Nothing else in the codebase knows a provider name
 
 ```yaml
 models:
-  generation: openrouter/google/gemini-2.5-flash
+  generation: openrouter/google/gemini-3.6-flash
   rerank: openrouter/google/gemini-2.5-flash-lite
   embedding: ollama/bge-m3
   embedding_base_url: null       # deployment-set — see OLLAMA-SETUP.md
@@ -692,7 +692,7 @@ step, where latency per call matters more than privacy.
 the contract, `./deploy` for the verbs. vault-ask itself has no qnet/macvlan
 address any more — as part of the central-login migration it joined
 `homelab-internal`, a bridge shared with Traefik, and is reached only at
-`http://vault-ask.servers.zou` (login required only on `/admin*`; `/chat`,
+`http://vault-ask.homelab.example.com` (login required only on `/admin*`; `/chat`,
 `/query`, `/v1/*` etc. stay open, unchanged). The third-party chat UI
 (NextChat, below) is unrelated to that migration and keeps its own qnet
 address with its MAC pinned, same as before.

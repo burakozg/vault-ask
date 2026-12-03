@@ -102,7 +102,7 @@ class ModelsConfig(StrictModel):
     # from a browser validates fine and then fails at the next restart's first
     # generation call, which is a long way from the edit that caused it.
     generation: str = Field(
-        default="openrouter/google/gemini-2.5-flash", min_length=1, max_length=200
+        default="openrouter/google/gemini-3.6-flash", min_length=1, max_length=200
     )
     rerank: str = "openrouter/google/gemini-2.5-flash-lite"
     # Local, always — embedding is the one call that touches every note in the
@@ -147,7 +147,7 @@ class ModelsConfig(StrictModel):
 GENERATION_SUGGESTIONS: tuple[str, ...] = (
     # Fast and cheap, with a context window big enough that retrieval width is
     # never the constraint. The shipped default.
-    "openrouter/google/gemini-2.5-flash",
+    "openrouter/google/gemini-3.6-flash",
     "openrouter/google/gemini-2.5-flash-lite",
     "openrouter/google/gemini-2.5-pro",
     "openrouter/deepseek/deepseek-chat-v3.1",
