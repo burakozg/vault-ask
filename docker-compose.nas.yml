@@ -68,6 +68,8 @@ services:
 
     environment:
       TZ: Europe/Stockholm
+      # The homelab LLM manager picks generation and rerank models (not embedding).
+      LLM_MANAGER_URL: http://llm-manager:8080
       # Every app behind Traefik's central login listens on 80 internally now
       # — housekeeping, since Traefik already abstracts the port away. See
       # vault_ask/config.py's APIConfig.port.

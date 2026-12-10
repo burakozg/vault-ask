@@ -24,6 +24,7 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
+from .llm_client import resolve as resolve_llm
 from .overrides import read_overrides
 
 DEFAULT_CONFIG_FILE = "config.yaml"
@@ -349,6 +350,37 @@ class _OverridesSource(PydanticBaseSettingsSource):
         return read_overrides(self._path)
 
 
+class _ManagerSource(PydanticBaseSettingsSource):
+    """Feeds the homelab LLM manager's choice of model into the settings chain —
+    below the environment, above the console overrides: the point of the manager
+    is that one edit there moves every app doing the same kind of work.
+
+    Only `generation` and `rerank`. `embedding` is deliberately NOT managed: the
+    vectors in the index belong to one model, so changing it means re-indexing
+    the whole vault, and that is not a decision to take silently from elsewhere.
+    Unreachable manager: its last answer from disk; never answered: nothing, and
+    config.yaml stands. Applies on restart like every other source.
+    """
+
+    TASKS = {"generation": "answer", "rerank": "rerank"}
+
+    def __init__(self, settings_cls: type[BaseSettings], cache_dir: Path) -> None:
+        super().__init__(settings_cls)
+        self._cache_dir = cache_dir
+
+    def get_field_value(self, field: Any, field_name: str) -> tuple[Any, str, bool]:
+        raise NotImplementedError  # unused: the whole document is supplied via __call__
+
+    def __call__(self) -> dict[str, Any]:
+        models: dict[str, str] = {}
+        for key, task in self.TASKS.items():
+            answer = resolve_llm("vault-ask", task, self._cache_dir)
+            step = ((answer or {}).get("chain") or [{}])[0]
+            if step.get("provider") in ("openrouter", "mistral", "ollama") and step.get("model"):
+                models[key] = f"{step['provider']}/{step['model']}"
+        return {"models": models} if models else {}
+
+
 #: Set by load_settings() before the model is constructed — module state is the
 #: only way to parameterise a pydantic-settings source at class level.
 _active_yaml_path: Path = Path(DEFAULT_CONFIG_FILE)
@@ -401,6 +433,7 @@ class Settings(BaseSettings):
             init_settings,
             env_settings,
             dotenv_settings,
+            _ManagerSource(settings_cls, _active_overrides_path.parent),
             _OverridesSource(settings_cls, _active_overrides_path),
             _YamlSource(settings_cls, _active_yaml_path),
             file_secret_settings,

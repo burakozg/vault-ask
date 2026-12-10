@@ -53,3 +53,26 @@ class TestValidators:
     def test_retrieval_rerank_narrower_than_final_rejected(self) -> None:
         with pytest.raises(ValidationError):
             RetrievalConfig(rerank_top_k=5, final_top_k=8)
+
+
+def test_manager_picks_generation_and_rerank_but_never_embedding(tmp_path, monkeypatch):
+    from unittest.mock import patch
+
+    answers = {
+        "answer": {"source": "manager", "chain": [{"provider": "openrouter", "model": "vendor/gen"}]},
+        "rerank": {"source": "cache", "chain": [{"provider": "openrouter", "model": "vendor/rr"}]},
+    }
+    monkeypatch.setenv("VAULTASK_OVERRIDES_FILE", str(tmp_path / "overrides.json"))
+    with patch("vault_ask.config.resolve_llm", lambda app, task, d: answers.get(task)):
+        cfg = load_settings(tmp_path / "missing.yaml")
+    assert (cfg.models.generation, cfg.models.rerank) == ("openrouter/vendor/gen", "openrouter/vendor/rr")
+    assert cfg.models.embedding == "ollama/bge-m3"
+
+
+def test_no_manager_answer_leaves_config_alone(tmp_path, monkeypatch):
+    from unittest.mock import patch
+
+    monkeypatch.setenv("VAULTASK_OVERRIDES_FILE", str(tmp_path / "overrides.json"))
+    with patch("vault_ask.config.resolve_llm", lambda app, task, d: None):
+        cfg = load_settings(tmp_path / "missing.yaml")
+    assert cfg.models.rerank == "openrouter/google/gemini-2.5-flash-lite"
