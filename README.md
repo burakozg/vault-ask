@@ -686,6 +686,20 @@ this. When local 27–32B inference lands, `generation` points at Ollama and
 nothing else changes; the OpenRouter path stays as the fallback for the rerank
 step, where latency per call matters more than privacy.
 
+### Which model: the homelab LLM manager
+
+`generation` and `rerank` come from [`llm-manager`](https://github.com/burakozg/homelab/tree/main/llm-manager), one registry that maps kinds of AI
+work to models for every app (tasks `vault-ask/answer` and `vault-ask/rerank`).
+It is a settings source ranked **below the environment and above the console's
+overrides and `config.yaml`**, so a model change there beats the admin page's
+`generation` field. Applies at start-up like every other source; the manager being
+down means its last answer cached in `/data`, then `config.yaml`. Without `LLM_MANAGER_URL` it does nothing, so a copy running outside the homelab behaves as before.
+
+`embedding` is deliberately **not** managed: the vectors in the index belong to one
+model, so changing it means re-indexing the whole vault, and that is decided here.
+Code: `_ManagerSource` in `vault_ask/config.py`; `vault_ask/llm_client.py` is a
+vendored copy.
+
 ## Deployment
 
 ✅ Compose project on the NAS, deployed over ssh — see `homelab/README.md` for
