@@ -9,6 +9,11 @@ corpus:
   exclude:
     - "00 inbox/**"
     - "**/.trash/**"
+    # The numbered project folders (30 projects, 31 security, 32 hobbies,
+    # 33 home automation, and any later 3x): infrastructure notes about the
+    # homelab itself, with real addresses. They are not knowledge to answer
+    # from, so they are not indexed at all. fnmatch character class: any 30-39.
+    - "3[0-9] */**"
 
 sensitivity:
   # Matched with fnmatchcase — CASE-SENSITIVE, against the note's real `path`

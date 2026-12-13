@@ -207,7 +207,7 @@ def _reclassify_sensitivity(conn: sqlite3.Connection, cfg: Settings) -> int:
     return changed
 
 
-def _warn_unmatched_personal_paths(candidates: list[Entry], cfg: Settings) -> None:
+def _warn_unmatched_personal_paths(candidates: list[Entry], cfg: Settings) -> None:  # `candidates`: every vault note
     """Warn about any `sensitivity.personal_paths` pattern matching no note.
 
     A pattern naming a folder that does not exist classifies nothing and fails
@@ -240,7 +240,9 @@ async def run_ingest(
 ) -> IngestReport:
     entries = await vault.list_prefix("")
     candidates = [e for e in entries if in_corpus(e.path, cfg.corpus.include, cfg.corpus.exclude)]
-    _warn_unmatched_personal_paths(candidates, cfg)
+    # Against every note in the vault, not just the corpus: the project folders
+    # are excluded from the corpus yet still named in personal_paths as a backstop.
+    _warn_unmatched_personal_paths(entries, cfg)
     cached = _load_cache(conn)
 
     report = IngestReport()

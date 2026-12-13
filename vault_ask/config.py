@@ -52,7 +52,7 @@ class CorpusConfig(StrictModel):
     #: crosses `/` under `fnmatch` (it is not a path-aware glob), so `**` reads
     #: as intent rather than doing anything a single `*` would not.
     exclude: list[str] = Field(
-        default_factory=lambda: ["00 inbox/**", "**/.trash/**"]
+        default_factory=lambda: ["00 inbox/**", "**/.trash/**", "3[0-9] */**"]
     )
 
 

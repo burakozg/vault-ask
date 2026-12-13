@@ -248,6 +248,8 @@ corpus:
 
 sensitivity:
   personal_paths: ["Tastings/**", "30 projects/**", "31 security/**", "32 hobbies/**", "33 home automation/**"]
+  # The numbered project folders are also in corpus.exclude ("3[0-9] */**"), so
+  # they are not indexed at all; personal_paths is the backstop if that is removed.
   frontmatter_key: sensitivity   # per-note override, wins over path
 ```
 

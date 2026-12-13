@@ -260,6 +260,20 @@ class TestSensitivity:
         ).fetchone()
         assert row["sensitivity"] == "open"
 
+    async def test_numbered_project_folders_are_not_indexed(
+        self, db: sqlite3.Connection, cfg: Settings
+    ) -> None:
+        vault = FakeVault(
+            {
+                "10 raw/Public.md": ("rev-1", "public body"),
+                "30 projects/homelab/README.md": ("rev-1", "real addresses"),
+                "33 home automation/zigbee2mqtt/RUNBOOK.md": ("rev-1", "more addresses"),
+            }
+        )
+        await run_ingest(vault, db, cfg, dry_run=False)
+        paths = {r["path"] for r in db.execute("SELECT path FROM docs")}
+        assert paths == {"10 raw/Public.md"}
+
     async def test_unmatched_personal_path_warns(
         self, db: sqlite3.Connection, cfg: Settings, caplog: pytest.LogCaptureFixture
     ) -> None:
@@ -301,11 +315,11 @@ class TestFrontmatterEdgeCases:
         self, db: sqlite3.Connection, cfg: Settings
     ) -> None:
         md = "---\ndate: 2026-08-28\n---\n\ndear diary"
-        vault = FakeVault({"30 journal/2026-08-28.md": ("rev-1", md)})
+        vault = FakeVault({"20 journal/2026-08-28.md": ("rev-1", md)})
         report = await run_ingest(vault, db, cfg, dry_run=False)
         assert report.new
         row = db.execute(
-            "SELECT frontmatter FROM docs WHERE doc_id = ?", ("30 journal/2026-08-28.md",)
+            "SELECT frontmatter FROM docs WHERE doc_id = ?", ("20 journal/2026-08-28.md",)
         ).fetchone()
         assert json.loads(row["frontmatter"]) == {"date": "2026-08-28"}
 
@@ -313,10 +327,10 @@ class TestFrontmatterEdgeCases:
         self, db: sqlite3.Connection, cfg: Settings
     ) -> None:
         md = "---\ntitle: 2026-08-28\n---\n\nbody"
-        vault = FakeVault({"30 journal/2026-08-28.md": ("rev-1", md)})
+        vault = FakeVault({"20 journal/2026-08-28.md": ("rev-1", md)})
         await run_ingest(vault, db, cfg, dry_run=False)
         row = db.execute(
-            "SELECT title FROM docs WHERE doc_id = ?", ("30 journal/2026-08-28.md",)
+            "SELECT title FROM docs WHERE doc_id = ?", ("20 journal/2026-08-28.md",)
         ).fetchone()
         assert row["title"] == "2026-08-28"
 

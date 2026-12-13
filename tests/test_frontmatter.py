@@ -64,5 +64,17 @@ class TestInCorpus:
             "99 topics/.trash/old.md", ["**/*.md"], ["00 inbox/**", "**/.trash/**"]
         )
 
+    def test_numbered_project_folders_excluded(self) -> None:
+        exclude = ["00 inbox/**", "**/.trash/**", "3[0-9] */**"]
+        for path in (
+            "30 projects/homelab/README.md",
+            "31 security/vault-ask/README.md",
+            "33 home automation/zigbee2mqtt/RUNBOOK.md",
+            "39 future/x.md",
+        ):
+            assert not in_corpus(path, ["**/*.md"], exclude), path
+        for path in ("99 topics/Anthropic.md", "13 video-summaries/a.md", "10 raw/30 days.md"):
+            assert in_corpus(path, ["**/*.md"], exclude), path
+
     def test_non_markdown_excluded_by_include(self) -> None:
         assert not in_corpus("attachments/photo.png", ["**/*.md"], [])
