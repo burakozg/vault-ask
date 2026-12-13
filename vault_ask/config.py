@@ -70,7 +70,13 @@ class SensitivityConfig(StrictModel):
     """
 
     personal_paths: list[str] = Field(
-        default_factory=lambda: ["Tastings/**", "30 projects/**"]
+        default_factory=lambda: [
+            "Tastings/**",
+            "30 projects/**",
+            "31 security/**",
+            "32 hobbies/**",
+            "33 home automation/**",
+        ]
     )
     frontmatter_key: str = "sensitivity"
 

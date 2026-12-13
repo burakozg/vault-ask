@@ -26,10 +26,15 @@ sensitivity:
   #
   # What remains in this vault is generated or curated technical content
   # (daily-digest, podcasts, topics, raw, video-summaries, transcripts) plus
-  # "30 projects", which holds infrastructure notes and is the one folder here
-  # worth withholding from a web-enabled answer.
+  # the project folders (30 projects, 31 security, 32 hobbies, 33 home
+  # automation), which hold infrastructure notes with real addresses and are the
+  # folders here worth withholding from a web-enabled answer. 31 to 33 were split
+  # out of "30 projects" on 2026-12-13; a new 3x folder must be added here.
   personal_paths:
     - "30 projects/**"
+    - "31 security/**"
+    - "32 hobbies/**"
+    - "33 home automation/**"
   frontmatter_key: sensitivity
 
 # The vault's own CouchDB — the same one Self-hosted LiveSync replicates

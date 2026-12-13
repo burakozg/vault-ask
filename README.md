@@ -247,7 +247,7 @@ corpus:
   exclude: ["00 inbox/**", "**/.trash/**"]
 
 sensitivity:
-  personal_paths: ["Tastings/**", "30 projects/**"]
+  personal_paths: ["Tastings/**", "30 projects/**", "31 security/**", "32 hobbies/**", "33 home automation/**"]
   frontmatter_key: sensitivity   # per-note override, wins over path
 ```
 

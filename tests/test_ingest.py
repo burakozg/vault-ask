@@ -270,7 +270,13 @@ class TestSensitivity:
         warned = [r for r in caplog.records if "personal_path_matches_nothing" in r.getMessage()]
         # Read the pattern off the record's args rather than parsing the
         # rendered message — a pattern can contain spaces ("30 projects/**").
-        assert {"Tastings/**", "30 projects/**"} == {str(r.args[0]) for r in warned if r.args}
+        assert {
+            "Tastings/**",
+            "30 projects/**",
+            "31 security/**",
+            "32 hobbies/**",
+            "33 home automation/**",
+        } == {str(r.args[0]) for r in warned if r.args}
 
     async def test_frontmatter_override_classified_on_write(
         self, db: sqlite3.Connection, cfg: Settings
