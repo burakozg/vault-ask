@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from dataclasses import replace
 
 import litellm
 
@@ -46,7 +47,8 @@ _SYSTEM = (
 #: limit should not cost the answer its reranking.
 _RETRY_DELAY_S = 2.0
 
-_LABELLED_RE = re.compile(r"(\d+)\s*[:=]\s*(-?\d+(?:\.\d+)?)")
+# `7: 3`, and `7: grade 3` — one cheap model answered every line that way.
+_LABELLED_RE = re.compile(r"(\d+)\s*[:=]\s*(?:grade\s*[:=]?\s*)?(-?\d+(?:\.\d+)?)", re.IGNORECASE)
 _NUMBER_RE = re.compile(r"-?\d+(?:\.\d+)?")
 
 
@@ -115,7 +117,7 @@ def apply_grades(hits: list[SearchHit], grades: list[int]) -> list[SearchHit]:
         ((g, i) for i, g in enumerate(grades) if g > 0),
         key=lambda pair: (-pair[0], pair[1]),
     )
-    return [hits[i] for _, i in ranked]
+    return [replace(hits[i], grade=g) for g, i in ranked]
 
 
 async def _complete(cfg: Settings, question: str, hits: list[SearchHit]) -> str:

@@ -351,3 +351,58 @@ class TestProvenance:
         _seed_edge(db, "99 topics/t.md", "hit.md")
         expanded = expand_graph(db, [_hit_for(db, "hit.md")], max_siblings=5, discount=0.7)
         assert expanded and all(h.source == "graph" for h in expanded)
+
+
+class TestWikilinkExpansion:
+    def _kw(self, **over):
+        return {"max_siblings": 5, "discount": 0.7, "wikilinks": True, **over}
+
+    def test_follows_links_in_both_directions(self, db: sqlite3.Connection) -> None:
+        for d in ("hit", "out", "inc"):
+            _seed(db, d, f"x/{d}.md", d, "open", "## H\n\nbody text here")
+        _seed_edge(db, "hit", "out", kind="wikilink")
+        _seed_edge(db, "inc", "hit", kind="wikilink")
+        got = expand_graph(db, [_hit_for(db, "hit")], **self._kw())
+        assert {h.doc_id for h in got} == {"out", "inc"}
+        assert all(h.source == "graph" for h in got)
+
+    def test_off_by_default(self, db: sqlite3.Connection) -> None:
+        _seed(db, "hit", "x/hit.md", "hit", "open", "## H\n\nbody")
+        _seed(db, "out", "x/out.md", "out", "open", "## H\n\nbody")
+        _seed_edge(db, "hit", "out", kind="wikilink")
+        assert expand_graph(db, [_hit_for(db, "hit")], max_siblings=5, discount=0.7) == []
+
+    def test_skips_links_written_by_a_hub(self, db: sqlite3.Connection) -> None:
+        _seed(db, "hit", "x/hit.md", "hit", "open", "## H\n\nbody")
+        _seed(db, "digest", "x/digest.md", "digest", "open", "## H\n\nbody")
+        _seed_edge(db, "digest", "hit", kind="wikilink")
+        for i in range(5):
+            _seed_edge(db, "digest", f"other{i}", kind="wikilink")
+        assert expand_graph(db, [_hit_for(db, "hit")], **self._kw(max_degree=3)) == []
+        assert [h.doc_id for h in expand_graph(db, [_hit_for(db, "hit")], **self._kw(max_degree=10))] == ["digest"]
+
+    def test_respects_sensitivity(self, db: sqlite3.Connection) -> None:
+        _seed(db, "hit", "x/hit.md", "hit", "open", "## H\n\nbody")
+        _seed(db, "priv", "x/priv.md", "priv", "personal", "## H\n\nbody")
+        _seed_edge(db, "hit", "priv", kind="wikilink")
+        assert expand_graph(db, [_hit_for(db, "hit")], **self._kw(sensitivity="open")) == []
+
+    def test_skips_stub_leads_when_asked(self, db: sqlite3.Connection) -> None:
+        _seed(db, "hit", "x/hit.md", "hit", "open", "## H\n\nbody")
+        _seed(db, "n", "x/n.md", "n", "open", "## Tiny\n\nhi\n\n## Real\n\n" + "substance " * 40)
+        _seed_edge(db, "hit", "n", kind="wikilink")
+        plain = expand_graph(db, [_hit_for(db, "hit")], **self._kw())[0]
+        skipped = expand_graph(db, [_hit_for(db, "hit")], **self._kw(skip_stubs=True))[0]
+        assert len(skipped.body) >= len(plain.body)
+
+
+class TestLabels:
+    def test_labels_extend_topic_expansion(self, db: sqlite3.Connection) -> None:
+        for d in ("hit", "sib", "page"):
+            _seed(db, d, f"x/{d}.md", d, "open", "## H\n\nbody text here")
+        db.execute("INSERT INTO labels VALUES ('hit', 'page'), ('sib', 'page')")
+        db.commit()
+        base = {"max_siblings": 5, "discount": 0.7}
+        assert expand_graph(db, [_hit_for(db, "hit")], **base) == []
+        got = expand_graph(db, [_hit_for(db, "hit")], labels=True, **base)
+        assert {h.doc_id for h in got} == {"page", "sib"}

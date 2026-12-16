@@ -186,7 +186,7 @@ class RetrievalConfig(StrictModel):
     #: Most chunks of one note allowed through fusion. Found while measuring
     #: graph expansion: three near-duplicate chunks of one note held 3 of 8
     #: slots. 0 would be meaningless, so the floor is 1.
-    max_chunks_per_doc: int = Field(default=3, ge=1, le=50)
+    max_chunks_per_doc: int = Field(default=2, ge=1, le=50)
     #: A real off switch. `graph_max_siblings=0` looks like one and is not:
     #: the topic-note pull in `expand_graph` happens before, and independently
     #: of, the sibling query, so zeroing siblings still injects every topic
@@ -221,6 +221,31 @@ class RetrievalConfig(StrictModel):
     #: reached it, so they tie exactly and their order among themselves is
     #: arbitrary — there is no ranking signal in there to tune.
     graph_max_slots: int = Field(default=2, ge=0, le=50)
+    #: Also follow `[[wikilinks]]` (both directions), not only topic-note
+    #: membership. On the live vault that is ~21k resolved edges against 469
+    #: topic edges. Hub notes (digests, topic pages linking 100+ notes) are
+    #: skipped via `graph_max_degree`: a link from a 98-link digest says nothing
+    #: about relatedness.
+    graph_wikilinks: bool = True
+    graph_max_degree: int = Field(default=40, ge=1, le=10000)
+    #: Ceiling on expanded candidates handed to the reranker (all edge kinds).
+    graph_max_candidates: int = Field(default=12, ge=0, le=100)
+    #: Grade expanded chunks *with* the direct ones, then apply the quota to
+    #: what the reranker kept. Without this the quota cuts expanded chunks by
+    #: inherited score before anything has judged them against the question.
+    graph_rerank_first: bool = True
+    #: Represent a reached note by its first chunk with real text, not a heading
+    #: or image link (812 of 892 topic pages open with one).
+    graph_skip_stubs: bool = False
+    #: Also follow index-side topic labels (`vault-ask label`, vault_ask.label).
+    graph_labels: bool = False
+    #: Degree allowance for curated `99 topics/` pages, which legitimately link
+    #: 100+ notes (digests, which also do, stay under `graph_max_degree`).
+    #: None = same as `graph_max_degree`.
+    graph_topic_page_degree: int | None = Field(default=None, ge=1, le=10000)
+    #: Lowest rerank grade (1 tangential .. 3 directly on topic) an expanded
+    #: chunk needs in order to be kept. Only used with `graph_rerank_first`.
+    graph_min_grade: int = Field(default=2, ge=1, le=3)
     #: Grade the fused candidates with `models.rerank` and drop the irrelevant
     #: ones (vault_ask.rerank). Off switch for debugging, or when the rerank
     #: model is unreachable; failures already fall back to fused order.

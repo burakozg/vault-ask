@@ -47,6 +47,9 @@ class SearchHit:
     #: cannot answer "does the vault actually cover this?". Distance can.
     #: Read by `vault_ask.ask._should_search_web`.
     distance: float | None = None
+    #: Rerank grade 1-3 once `vault_ask.rerank` has judged this chunk against
+    #: the question; None when it was never graded (rerank off or failed).
+    grade: int | None = None
 
 
 _WORD_RE = re.compile(r"\w+", re.UNICODE)
@@ -267,8 +270,17 @@ def fuse_rrf(
     ]
 
 
+#: A first chunk shorter than this is a heading or an image link, not content.
+#: Measured on the live vault: 812 of 892 topic pages open with one.
+_STUB_CHARS = 150
+
+
 def _lead_chunk(
-    conn: sqlite3.Connection, doc_id: str, *, sensitivity: str | None
+    conn: sqlite3.Connection,
+    doc_id: str,
+    *,
+    sensitivity: str | None,
+    skip_stubs: bool = False,
 ) -> SearchHit | None:
     """A doc's first chunk (ordinal 0), standing in for the whole note in
     graph expansion — cheaper than deciding which of a note's chunks is
@@ -281,10 +293,16 @@ def _lead_chunk(
         FROM chunks c
         JOIN docs d ON d.doc_id = c.doc_id
         WHERE c.doc_id = :doc_id AND (:sensitivity IS NULL OR c.sensitivity = :sensitivity)
-        ORDER BY c.ordinal
+        ORDER BY CASE WHEN :skip_stubs AND length(c.body) < :stub THEN 1 ELSE 0 END,
+                 c.ordinal
         LIMIT 1
         """,
-        {"doc_id": doc_id, "sensitivity": sensitivity},
+        {
+            "doc_id": doc_id,
+            "sensitivity": sensitivity,
+            "skip_stubs": int(skip_stubs),
+            "stub": _STUB_CHARS,
+        },
     ).fetchone()
     if row is None:
         return None
@@ -308,6 +326,12 @@ def expand_graph(
     max_siblings: int,
     discount: float,
     sensitivity: str | None = None,
+    wikilinks: bool = False,
+    max_degree: int = 40,
+    max_candidates: int | None = None,
+    skip_stubs: bool = False,
+    topic_page_degree: int | None = None,
+    labels: bool = False,
 ) -> list[SearchHit]:
     """One-hop graph expansion (README "Retrieval"): for each hit's doc, pull
     the topic note(s) it belongs to and up to `max_siblings` other docs that
@@ -332,12 +356,15 @@ def expand_graph(
         topic_docs = [
             row["src"]
             for row in conn.execute(
-                "SELECT DISTINCT src FROM edges WHERE kind = 'topic' AND dst = ? AND resolved = 1",
-                (hit.doc_id,),
+                "SELECT src FROM edges WHERE kind = 'topic' AND dst = :d AND resolved = 1 "  # noqa: S608 - fixed fragments only
+                + ("UNION SELECT topic_doc FROM labels WHERE doc_id = :d " if labels else ""),
+                {"d": hit.doc_id},
             ).fetchall()
         ]
         for topic_doc in topic_docs:
-            topic_lead = _lead_chunk(conn, topic_doc, sensitivity=sensitivity)
+            topic_lead = _lead_chunk(
+                conn, topic_doc, sensitivity=sensitivity, skip_stubs=skip_stubs
+            )
             # A topic hub the caller may not see is not just withheld — it is
             # not traversed. Pulling its open members in anyway would leak the
             # hub by inference: the citation set would quietly encode "these
@@ -358,12 +385,13 @@ def expand_graph(
                 # ORDER BY for determinism: LIMIT without it made *which* 5 of
                 # a 35-member topic you got depend on scan order, so results
                 # could shift after an unrelated reindex.
-                "SELECT DISTINCT e.dst FROM edges e "
-                "JOIN docs d ON d.doc_id = e.dst "
-                "WHERE e.kind = 'topic' AND e.src = :topic AND e.resolved = 1 "
-                "  AND e.dst != :exclude "
+                "SELECT DISTINCT m.dst FROM ("  # noqa: S608 - fixed fragments only
+                "  SELECT dst FROM edges WHERE kind = 'topic' AND src = :topic AND resolved = 1 "
+                + ("  UNION SELECT doc_id FROM labels WHERE topic_doc = :topic " if labels else "")
+                + ") m JOIN docs d ON d.doc_id = m.dst "
+                "WHERE m.dst != :exclude "
                 "  AND (:sensitivity IS NULL OR d.sensitivity = :sensitivity) "
-                "ORDER BY e.dst "
+                "ORDER BY m.dst "
                 "LIMIT :max_siblings",
                 {
                     "topic": topic_doc,
@@ -376,13 +404,82 @@ def expand_graph(
                 sibling_doc = row["dst"]
                 if sibling_doc in present_docs or sibling_doc in expanded:
                     continue
-                lead = _lead_chunk(conn, sibling_doc, sensitivity=sensitivity)
+                lead = _lead_chunk(
+                    conn, sibling_doc, sensitivity=sensitivity, skip_stubs=skip_stubs
+                )
                 if lead is not None:
                     expanded[sibling_doc] = replace(
                         lead, score=hit.score * discount, source="graph"
                     )
 
-    return list(expanded.values())
+    if wikilinks:
+        for doc_id, hit in _wikilink_candidates(
+            conn, hits, present_docs | set(expanded), max_degree=max_degree,
+            discount=discount, limit=max_candidates or 12, sensitivity=sensitivity,
+            skip_stubs=skip_stubs, topic_page_degree=topic_page_degree,
+        ):
+            expanded[doc_id] = hit
+
+    out = list(expanded.values())
+    if max_candidates is not None:
+        out = sorted(out, key=lambda h: -h.score)[:max_candidates]
+    return out
+
+
+def _wikilink_candidates(
+    conn: sqlite3.Connection,
+    hits: list[SearchHit],
+    exclude: set[str],
+    *,
+    max_degree: int,
+    discount: float,
+    limit: int,
+    sensitivity: str | None,
+    skip_stubs: bool = False,
+    topic_page_degree: int | None = None,
+) -> list[tuple[str, SearchHit]]:
+    """Notes one wikilink away from a hit, best-supported first.
+
+    A neighbour linked to by several hits ranks above one reached once (several
+    independent hits agree it belongs). An edge is ignored when the note that
+    *wrote* the link has more than ``max_degree`` links — digests and index
+    pages link everything, which tells nothing about relatedness.
+    """
+    support: dict[str, set[str]] = {}
+    best: dict[str, SearchHit] = {}
+    seen_docs: set[str] = set()
+    for hit in hits:
+        if hit.doc_id in seen_docs:
+            continue
+        seen_docs.add(hit.doc_id)
+        rows = conn.execute(
+            "SELECT e.dst AS n FROM edges e WHERE e.src = :d AND e.kind = 'wikilink' "
+            "  AND e.resolved = 1 AND e.dst != :d "
+            "  AND (SELECT COUNT(*) FROM edges x WHERE x.src = e.src "
+            "       AND x.kind = 'wikilink' AND x.resolved = 1) <= "
+            "      CASE WHEN e.src LIKE '99 topics/%' THEN :tdeg ELSE :deg END "
+            "UNION "
+            "SELECT e.src FROM edges e WHERE e.dst = :d AND e.kind = 'wikilink' "
+            "  AND e.resolved = 1 AND e.src != :d "
+            "  AND (SELECT COUNT(*) FROM edges x WHERE x.src = e.src "
+            "       AND x.kind = 'wikilink' AND x.resolved = 1) <= "
+            "      CASE WHEN e.src LIKE '99 topics/%' THEN :tdeg ELSE :deg END",
+            {"d": hit.doc_id, "deg": max_degree, "tdeg": topic_page_degree or max_degree},
+        ).fetchall()
+        for row in rows:
+            n = row["n"]
+            if n in exclude:
+                continue
+            support.setdefault(n, set()).add(hit.doc_id)
+            if n not in best or hit.score > best[n].score:
+                best[n] = hit
+    ordered = sorted(support, key=lambda n: (-len(support[n]), -best[n].score, n))
+    out: list[tuple[str, SearchHit]] = []
+    for n in ordered[:limit]:
+        lead = _lead_chunk(conn, n, sensitivity=sensitivity, skip_stubs=skip_stubs)
+        if lead is not None:
+            out.append((n, replace(lead, score=best[n].score * discount, source="graph")))
+    return out
 
 
 def assemble_context(hits: list[SearchHit], *, sensitivity: str | None = None) -> str:

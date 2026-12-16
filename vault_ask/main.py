@@ -73,6 +73,12 @@ def _args() -> argparse.Namespace:
         help="see the whole vault, including `personal` chunks (default: `open` only)",
     )
 
+    label = sub.add_parser(
+        "label", help="label notes no topic page reaches (index-side only; vault untouched)"
+    )
+    label.add_argument("--limit", type=int, default=None, help="judge at most this many notes")
+    label.add_argument("--redo", action="store_true", help="re-judge notes already labelled")
+    label.add_argument("--dry-run", action="store_true", help="count what would be judged")
     sub.add_parser("serve", help="run the OpenAI-compatible API, indexing in the background")
 
     return parser.parse_args()
@@ -119,6 +125,22 @@ async def _index(args: argparse.Namespace) -> int:
     return 0
 
 
+async def _label(args: argparse.Namespace) -> int:
+    from .label import label_notes
+
+    cfg = load_settings(args.config)
+    conn = connect(cfg.index.db_path, embedding_dim=cfg.models.embedding_dim)
+    try:
+        report = await label_notes(
+            conn, cfg, limit=args.limit, redo=args.redo, dry_run=args.dry_run
+        )
+    finally:
+        conn.close()
+    print("label (dry-run)" if args.dry_run else "label:")
+    print(report.summary())
+    return 0
+
+
 async def _ask(args: argparse.Namespace) -> int:
     cfg = load_settings(args.config)
     conn = connect(cfg.index.db_path, embedding_dim=cfg.models.embedding_dim)
@@ -150,6 +172,8 @@ def main() -> None:
     match args.command:
         case "index":
             sys.exit(asyncio.run(_index(args)))
+        case "label":
+            sys.exit(asyncio.run(_label(args)))
         case "ask":
             sys.exit(asyncio.run(_ask(args)))
         case "serve":

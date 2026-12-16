@@ -63,6 +63,20 @@ CREATE TABLE IF NOT EXISTS edges (
 CREATE INDEX IF NOT EXISTS idx_edges_src ON edges(src);
 CREATE INDEX IF NOT EXISTS idx_edges_dst ON edges(dst);
 
+-- Index-side topic labels (vault_ask.label): which `99 topics/` pages a note is
+-- about, for notes no page links. Separate from `edges`, which is rewritten
+-- whole on every re-chunk. Nothing here is ever written to the vault.
+CREATE TABLE IF NOT EXISTS labels (
+  doc_id TEXT NOT NULL REFERENCES docs(doc_id) ON DELETE CASCADE,
+  topic_doc TEXT NOT NULL,
+  PRIMARY KEY (doc_id, topic_doc)
+);
+CREATE INDEX IF NOT EXISTS idx_labels_topic ON labels(topic_doc);
+CREATE TABLE IF NOT EXISTS labelled (
+  doc_id TEXT PRIMARY KEY REFERENCES docs(doc_id) ON DELETE CASCADE,
+  content_hash TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 -- keys: embedding_model, embedding_dim, schema_version, last_run
 """

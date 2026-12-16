@@ -128,6 +128,12 @@ async def retrieve(
             max_siblings=cfg.retrieval.graph_max_siblings,
             discount=cfg.retrieval.graph_discount,
             sensitivity=sensitivity,
+            wikilinks=cfg.retrieval.graph_wikilinks,
+            max_degree=cfg.retrieval.graph_max_degree,
+            max_candidates=cfg.retrieval.graph_max_candidates,
+            skip_stubs=cfg.retrieval.graph_skip_stubs,
+            labels=cfg.retrieval.graph_labels,
+            topic_page_degree=cfg.retrieval.graph_topic_page_degree,
         )
         if cfg.retrieval.graph_enabled
         else []
@@ -135,6 +141,20 @@ async def retrieve(
     final_k = top_k if top_k is not None else cfg.retrieval.final_top_k
     if not cfg.retrieval.rerank_enabled:
         return _merge(fused, expanded, final_k=final_k, graph_slots=cfg.retrieval.graph_max_slots)
+
+    if cfg.retrieval.graph_rerank_first and expanded:
+        # Let the reranker judge expanded chunks alongside the direct ones, then
+        # apply the quota to what survived grading.
+        direct = sorted(fused, key=lambda h: -h.score)[: cfg.retrieval.rerank_top_k]
+        pool = [*direct, *sorted(expanded, key=lambda h: -h.score)]
+        graded = await rerank(cfg, question, pool)
+        if graded is not None:
+            return _quota_after_grading(
+                graded,
+                final_k=final_k,
+                slots=cfg.retrieval.graph_max_slots,
+                min_grade=cfg.retrieval.graph_min_grade,
+            )
 
     candidates = _merge(
         fused,
@@ -146,6 +166,24 @@ async def retrieve(
     # is still a ceiling and `allow_web`'s sensitivity filter is untouched.
     reranked = await rerank(cfg, question, candidates)
     return (reranked if reranked is not None else candidates)[:final_k]
+
+
+def _quota_after_grading(
+    graded: list[SearchHit], *, final_k: int, slots: int, min_grade: int
+) -> list[SearchHit]:
+    """Reranked order kept; an expanded chunk stays only if it was graded at
+    least ``min_grade`` and the quota is not used up."""
+    out: list[SearchHit] = []
+    used = 0
+    for hit in graded:
+        if len(out) == final_k:
+            break
+        if hit.source == "graph":
+            if (hit.grade or 0) < min_grade or used >= slots:
+                continue
+            used += 1
+        out.append(hit)
+    return out
 
 
 def _merge(

@@ -56,6 +56,10 @@ class TestParseGrades:
     def test_labelled_lines(self) -> None:
         assert parse_grades("1: 3\n2: 0\n3: 2", 3) == [3, 0, 2]
 
+    def test_grade_word_before_the_number(self) -> None:
+        # Seen live from the rerank model: `3: grade 3`.
+        assert parse_grades("3: grade 3\n1: Grade 2", 3) == [2, 0, 3]
+
     def test_labelled_lines_out_of_order(self) -> None:
         assert parse_grades("3: 2\n1: 3\n2: 0", 3) == [3, 0, 2]
 
@@ -223,3 +227,28 @@ class TestRetrieveWithRerank:
         hits = await retrieve(db, Settings(), "widget", allow_web=True)
         assert {h.sensitivity for h in hits} == {"open"}
         assert "d3" not in fake.calls[0]["messages"][1]["content"]
+
+
+class TestQuotaAfterGrading:
+    def _h(self, cid: str, source: str, grade: int | None):
+        from dataclasses import replace
+
+        from vault_ask.retrieval import SearchHit
+
+        return replace(
+            SearchHit(cid, cid, cid, cid, "", "", "", "open", 1.0, source=source), grade=grade
+        )
+
+    def test_graph_chunks_need_grade_and_fit_the_quota(self) -> None:
+        from vault_ask.ask import _quota_after_grading
+
+        graded = [
+            self._h("d1", "vector", 3),
+            self._h("g1", "graph", 3),
+            self._h("g2", "graph", 1),  # below min_grade
+            self._h("g3", "graph", 2),
+            self._h("g4", "graph", 3),  # quota of 2 already used
+            self._h("d2", "fts", 2),
+        ]
+        out = _quota_after_grading(graded, final_k=10, slots=2, min_grade=2)
+        assert [h.chunk_id for h in out] == ["d1", "g1", "g3", "d2"]
